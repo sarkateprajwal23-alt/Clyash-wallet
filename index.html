@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nehu's Super Wallet Platinum 💎</title>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.23/jspdf.plugin.autotable.min.js"></script>
+    
+    <style>
+        :root { --bg: #020617; --glass: rgba(15, 23, 42, 0.9); --primary: #818cf8; --income: #10b981; --expense: #f43f5e; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); background: radial-gradient(circle at top left, #1e1b4b, #020617); color: #fff; margin: 0; min-height: 100vh; display: flex; justify-content: center; overflow-x: hidden; }
+
+        /* Full Screen Screens */
+        .full-screen { position: fixed; inset: 0; background: var(--bg); z-index: 9999; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 20px; }
+        .google-btn { background: #fff; color: #000; padding: 18px 40px; border-radius: 50px; border: none; font-weight: 800; cursor: pointer; display: flex; align-items: center; gap: 15px; font-size: 16px; box-shadow: 0 0 30px rgba(129, 140, 248, 0.4); }
+
+        /* App Container */
+        .app-container { background: var(--glass); backdrop-filter: blur(25px); width: 100%; max-width: 440px; border-radius: 50px; display: none; border: 1px solid rgba(255,255,255,0.1); margin: 20px; padding-bottom: 40px; position: relative; box-shadow: 0 40px 100px rgba(0,0,0,0.8); animation: fadeInUp 0.7s ease; }
+        @keyframes fadeInUp { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: translateY(0); } }
+
+        .main-balance { background: linear-gradient(135deg, #4f46e5, #9333ea); margin: 20px 30px; padding: 35px; border-radius: 40px; text-align: center; }
+        .main-balance h1 { font-size: 44px; margin: 10px 0; letter-spacing: -2px; }
+        
+        .input-group { padding: 10px 30px; display: flex; flex-direction: column; gap: 12px; }
+        input, select { padding: 16px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.1); background: rgba(15, 23, 42, 0.6); color: white; outline: none; }
+
+        .item { display: flex; justify-content: space-between; align-items: center; padding: 20px; background: rgba(255,255,255,0.03); border-radius: 25px; margin: 0 30px 12px; border: 1px solid rgba(255,255,255,0.05); }
+        .time-stamp { font-size: 11px; opacity: 0.5; display: block; margin-top: 5px; color: var(--primary); }
+        
+        .pin-box { background: #1e293b; border: 2px solid var(--primary); color: #fff; font-size: 35px; width: 180px; text-align: center; border-radius: 20px; padding: 15px; letter-spacing: 12px; outline: none; margin-top: 25px; }
+    </style>
+</head>
+<body>
+
+<div id="auth-screen" class="full-screen">
+    <div style="font-size: 80px; margin-bottom: 20px;">💎</div>
+    <h1 style="font-size: 32px;">Platinum Wallet</h1>
+    <p style="opacity:0.6; margin-bottom: 40px;">Professional Wealth Tracker</p>
+    <button class="google-btn" onclick="login()">
+        <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" width="22">
+        LOGIN WITH GOOGLE
+    </button>
+</div>
+
+<div id="lock-screen" class="full-screen" style="display: none;">
+    <div style="font-size: 60px;">🛡️</div>
+    <h2>Vault Locked</h2>
+    <input type="password" id="pinInput" class="pin-box" maxlength="4" placeholder="••••" oninput="validatePin(this.value)">
+    <p style="color: var(--primary); margin-top: 25px; font-weight: bold; cursor: pointer;" onclick="handleForgotPin()">Forgot PIN?</p>
+</div>
+
+<div class="app-container" id="mainApp">
+    <div style="padding: 30px 30px 10px; display: flex; justify-content: space-between; align-items: center;">
+        <h4 id="uName" style="margin:0;">Hi, Nehu! ✨</h4>
+        <button onclick="auth.signOut()" style="background:none; border:none; color:var(--expense); font-weight:bold; cursor:pointer;">EXIT</button>
+    </div>
+
+    <div class="main-balance">
+        <small style="text-transform: uppercase; letter-spacing: 1px;">Total Wealth</small>
+        <h1 id="netDisp">₹0</h1>
+    </div>
+
+    <div style="width:75%; margin:10px auto;"><canvas id="spendingChart"></canvas></div>
+
+    <div class="input-group">
+        <input type="text" id="descInp" placeholder="Note">
+        <input type="number" id="amtInp" placeholder="Amount (₹)">
+        <select id="catInp">
+            <option value="General">General</option>
+            <option value="Food">Food</option>
+            <option value="Shopping">Shopping</option>
+        </select>
+    </div>
+
+    <div style="display: flex; gap: 15px; padding: 25px 30px;">
+        <button onclick="addTx('INCOME')" style="flex:1; padding:18px; border-radius:20px; background:var(--income); border:none; color:white; font-weight:bold;">Aaya (+)</button>
+        <button onclick="addTx('EXPENSE')" style="flex:1; padding:18px; border-radius:20px; background:var(--expense); border:none; color:white; font-weight:bold;">Gaya (-)</button>
+    </div>
+
+    <button onclick="downloadStatement()" style="width:calc(100% - 60px); margin:0 30px 25px; padding:15px; border-radius:20px; background:#334155; color:white; border:none; cursor:pointer; font-weight:bold;">Download PDF Report</button>
+
+    <div id="histList"></div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyAjV-out_xghBw0lGC2kl0JxG6pOuEMpVw",
+        authDomain: "nehu-wallet.firebaseapp.com",
+        projectId: "nehu-wallet",
+        storageBucket: "nehu-wallet.firebasestorage.app",
+        messagingSenderId: "1054282474959",
+        appId: "1:1054282474959:web:95ce414db30423b4849eba"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+    let myChart, appPin = "0000", isUnlocked = false, allTx = [];
+
+    // --- Google Login Fix ---
+    function login() { 
+        auth.signInWithRedirect(new firebase.auth.GoogleAuthProvider()); 
+    }
+
+    auth.onAuthStateChanged(user => {
+        if (user) {
+            document.getElementById('auth-screen').style.display = 'none';
+            db.collection("users").doc(user.uid).onSnapshot(doc => {
+                if(doc.exists) appPin = doc.data().appPin || "0000";
+                if(!isUnlocked) document.getElementById('lock-screen').style.display = 'flex';
+            });
+            document.getElementById('uName').innerText = "Hi, " + user.displayName.split(' ')[0] + "!";
+            loadCloudData(user.uid);
+        } else {
+            document.getElementById('auth-screen').style.display = 'flex';
+            document.getElementById('lock-screen').style.display = 'none';
+            document.getElementById('mainApp').style.display = 'none';
+            isUnlocked = false;
+        }
+    });
+
+    function validatePin(v) {
+        if(v === appPin) { isUnlocked = true; document.getElementById('lock-screen').style.display = 'none'; document.getElementById('mainApp').style.display = 'block'; }
+    }
+
+    async function addTx(type) {
+        const d = document.getElementById('descInp').value;
+        const a = document.getElementById('amtInp').value;
+        if(!d || !a) return alert("Fill all!");
+        await db.collection("users").doc(auth.currentUser.uid).collection("transactions").add({
+            desc: d, amount: parseFloat(a), type, category: document.getElementById('catInp').value, timestamp: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        document.getElementById('descInp').value = ""; document.getElementById('amtInp').value = "";
+    }
+
+    function loadCloudData(uid) {
+        db.collection("users").doc(uid).collection("transactions").orderBy("timestamp", "desc").onSnapshot(snap => {
+            let html = "", net = 0, cats = {}; allTx = [];
+            snap.forEach(doc => {
+                const d = doc.data(); allTx.push(d);
+                if(d.type === 'INCOME') net += d.amount; else net -= d.amount;
+                cats[d.category] = (cats[d.category] || 0) + d.amount;
+                
+                const dObj = d.timestamp ? d.timestamp.toDate() : new Date();
+                const dStr = dObj.toLocaleDateString('en-IN') + " | " + dObj.toLocaleTimeString('en-IN', {hour:'2-digit', minute:'2-digit'});
+
+                html += `<div class="item"><div><b>${d.desc}</b><br><span class="time-stamp">📅 ${dStr}</span></div><b style="color:${d.type==='INCOME'?'var(--income)':'var(--expense)'}; font-size:18px;">₹${d.amount}</b></div>`;
+            });
+            document.getElementById('histList').innerHTML = html;
+            document.getElementById('netDisp').innerText = `₹${net.toLocaleString('en-IN')}`;
+            updateChart(cats);
+        });
+    }
+
+    function updateChart(data) {
+        const ctx = document.getElementById('spendingChart').getContext('2d');
+        if(myChart) myChart.destroy();
+        myChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: { labels: Object.keys(data), datasets: [{ data: Object.values(data), backgroundColor: ['#818cf8', '#f43f5e', '#10b981'], borderWidth: 0 }] },
+            options: { plugins: { legend: { display: false } }, cutout: '75%' }
+        });
+    }
+
+    function downloadStatement() {
+        const { jsPDF } = window.jspdf;
+        const d = new jsPDF();
+        d.text("Nehu Wallet Premium Report", 14, 20);
+        const rows = allTx.map(t => [t.timestamp?.toDate().toLocaleString('en-IN') || '-', t.desc, t.type, t.amount]);
+        d.autoTable({ head: [['Date', 'Description', 'Type', 'Amount']], body: rows, startY: 30 });
+        d.save("Platinum_Report.pdf");
+    }
+
+    function handleForgotPin() { auth.sendPasswordResetEmail(auth.currentUser.email).then(() => alert("Reset link sent!")); }
+</script>
+</body>
+</html>
